@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://commercialcleaninghopkins.com/sitemap.xml
