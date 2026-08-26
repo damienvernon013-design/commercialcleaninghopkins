@@ -8,6 +8,36 @@ push to `main` and Vercel builds it.
 
 ---
 
+## Session 2026-08-27 — CRM questionnaire IDs captured
+
+1. **`get_lead_faq` endpoint works with the same token.** Called
+   `GET https://thequotemasters.com/crm_api/api.php?action=get_lead_faq` and
+   got the full questionnaire: 6 questions with their answer-option IDs, all
+   43 industry IDs, and 39 appointment time-slot IDs. **No need to contact
+   the CRM dev team for the ID mapping** — this endpoint is the source of
+   truth and returns everything.
+
+2. **Snapshot committed at `api/crm-faq-reference.json`** (pretty-printed,
+   no secrets). Reference only — nothing imports it. Re-fetch if the CRM
+   questionnaire changes.
+
+3. **Parent-site funnel mapped to the API.** The QuoteMasters quote wizard
+   screenshots map 1:1 onto the FAQ questions — full table in `CLAUDE.md`.
+   Key points: QuesID 3 is multi-select (`answer_id` is an array); QuesID
+   values aren't sequential (1,2,3,4,10,5); `industry` 23 = "Distribution
+   center" is the default this site sends.
+
+4. **Still deferred:** wiring `questions[]` / `appointments[]` into
+   `api/submit-lead.js`. The current minimal integration (name + phone →
+   `notes`) works and is live. A short list of open questions for the CRM
+   dev team (only relevant if the fuller multi-step funnel gets built) is
+   recorded in `CLAUDE.md` — none are blocking.
+
+5. **Docs updated:** `CLAUDE.md` gained the questionnaire ID table, the
+   reference-file note, and the open-questions list.
+
+---
+
 ## Session 2026-08-26 — CRM endpoint verified, client validation hardened
 
 1. **`CRM_API_TOKEN` confirmed set in Vercel Production.** Earlier deploys
@@ -108,12 +138,12 @@ push to `main` and Vercel builds it.
 - **No CLI/Vercel deploy verification** — repo is connected to Vercel;
   pushing to `main` triggers the build. Nobody has run `vercel` locally.
   Production behaviour is instead confirmed via the Vercel runtime logs.
-- **No CRM questions[] mapping** — the CRM's `push_lead` schema supports a
-  structured `questions`/`answer_id` array tied to an industry
-  questionnaire, but no ID mapping for this business's questions was
-  provided. If/when the CRM team shares the question/answer ID list, update
-  `api/submit-lead.js` to populate `questions[]` instead of folding
-  everything into `notes`.
+- ~~**No CRM questions[] mapping**~~ — PARTIALLY RESOLVED 2026-08-27: the
+  `get_lead_faq` endpoint returns the full question/answer/industry/
+  time-slot ID list (snapshot in `api/crm-faq-reference.json`). The mapping
+  is now known; `api/submit-lead.js` still sends `questions: []` by choice
+  (the site's forms don't ask those questions yet). Wire them in if/when the
+  fuller multi-step quote funnel is built.
 
 ## Required before traffic hits the contact/quote forms
 
@@ -155,8 +185,10 @@ push to `main` and Vercel builds it.
 | Hosting | Vercel, connected to GitHub `main` (auto-deploy on push) |
 | Vercel project | `commercialcleaninghopkins` / `prj_YJBYvnLJlKXI0lorkwOp9sKRrXCD` (team `damien-team`) |
 | Runtime logs | `vercel.com/damien-team/commercialcleaninghopkins/logs` |
-| CRM endpoint | `POST https://thequotemasters.com/crm_api/api.php?action=push_lead` |
+| CRM endpoints | `push_lead` (POST) + `get_lead_faq` (GET) at `https://thequotemasters.com/crm_api/api.php` |
+| CRM questionnaire IDs | `api/crm-faq-reference.json` (snapshot) — mapping table in `CLAUDE.md` |
 | Secret required | `CRM_API_TOKEN` (Vercel env var — not in repo; set in Production, verify Preview) |
 | Local form testing | `CRM_API_TOKEN` in `.env.local` (gitignored) + Node script calling the handler directly — see `CLAUDE.md` |
 | Original-build files | `api/submit-lead.js`, `assets/js/lead-form.js`, `vercel.json`, `.gitignore` |
 | Changed 2026-08-26 | `assets/js/lead-form.js` (client validation), `CLAUDE.md`, `HANDSOFF.md` |
+| Changed 2026-08-27 | `api/crm-faq-reference.json` (new), `CLAUDE.md`, `HANDSOFF.md` |

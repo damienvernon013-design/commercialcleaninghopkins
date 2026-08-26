@@ -17,6 +17,9 @@ serverless function.
   endpoint. This is the only server-side code in the project. Uses the Node
   global `fetch` (requires the Vercel Node 18+ runtime — no `node-fetch`
   dependency).
+- `api/crm-faq-reference.json` — cached snapshot of the CRM `get_lead_faq`
+  response (question/answer/industry/time-slot IDs). Reference only, not
+  imported by any code. See "CRM questionnaire IDs" below.
 - No `package.json`, no `node_modules`, no build step. Vercel serves the
   static files as-is and auto-detects `api/*.js` as serverless functions.
 - `vercel.json` — security response headers only (HSTS, X-Frame-Options,
@@ -68,11 +71,60 @@ All other pages have smaller quote-teaser forms that GET-redirect to
 **Never hardcode the token in source.** It must be set in Vercel project
 environment variables (Production + Preview).
 
-The CRM PushLead payload expects `questions`/`answers` IDs from a
-CRM-side questionnaire that this site doesn't currently expose to visitors.
-Form fields (sqft, space type, frequency, notes) are concatenated into the
-`customer.notes` field instead of mapped to `questions[]`. If the CRM
-questionnaire IDs become available, wire them into `api/submit-lead.js`.
+The CRM PushLead payload accepts a `questions[]` array of
+`{question_id, answer_id}` pairs from a CRM-side questionnaire. **This
+site's forms currently send `questions: []`** and fold the free-text fields
+(sqft, space type, frequency, notes) into `customer.notes` instead. A lead
+with `questions: []` and `appointments: []` is accepted — verified
+2026-08-26.
+
+### CRM questionnaire IDs — `api/crm-faq-reference.json`
+
+The `get_lead_faq` endpoint
+(`GET https://thequotemasters.com/crm_api/api.php?action=get_lead_faq`, same
+Bearer token) returns every question ID, answer ID, industry ID, and
+appointment time-slot ID. A cached snapshot is committed at
+`api/crm-faq-reference.json` (fetched 2026-08-26). It contains no secrets.
+**It is a snapshot, not live** — the CRM treats `get_lead_faq` as the
+source of truth, so re-fetch and re-commit if the questionnaire changes, or
+have `api/submit-lead.js` call it at runtime and cache the result rather
+than hardcoding IDs.
+
+Question/answer map (from that snapshot):
+
+| QuesID | Type | Question | Answer IDs |
+|---|---|---|---|
+| `1` | S (single) | Times per week the facility needs cleaning | 103=1x … 109=7x |
+| `2` | S | Current cleaning arrangement | 201 in-house / 202 outsourced / 203 new company / 204 relocating / 205 opening new location |
+| `3` | **C (multi — `answer_id` is an array)** | What current cleaners are doing wrong | 301–306, 308, 309, 310, 311 (no 307) |
+| `4` | S | Rate current service 1–5 | 401=1 … 405=5 |
+| `5` | S | How many quotes/cleaners to meet (2–5) | 501=1 … 505=5 |
+| `10` | S | When cleaners should come | 802 during the day / 803 after hours / 804 flexible |
+
+- `industry` is an int, IDs 1–43 (commercial cleaning parent site uses
+  `23` = "Distribution center" as the default here). Full list in the
+  reference file.
+- `appointments[]` entries are `{date: "YYYY-MM-DD", timeid: "<1–39>"}`.
+  39 time slots, 08:00 am–05:45 pm, in the `SCHEDULES` array.
+- `number_of_quotes` should match the answer picked for QuesID 5.
+- QuesID values are **not** sequential (1,2,3,4,10,5) — use them as
+  returned.
+
+### Open questions with the CRM dev team (as of 2026-08-27)
+
+Not blocking — the current minimal integration works. Answers needed only
+if the fuller multi-step funnel (matching the parent site's quote wizard)
+gets built:
+
+- Is `appointments[]` required? Any date/weekday/lead-time restrictions on
+  `timeid`?
+- Which fields are hard-required beyond `customer.first_name` +
+  `customer.phone`? (`zip`, `industry`, `last_name`, `email`,
+  `number_of_quotes`, ≥1 `questions[]` entry?)
+- Is omitting a skipped question OK, or must every FAQ question be present?
+- Duplicate/retry handling — does the API dedupe? Idempotency key?
+- Validation-error response shape (status + body)?
+- Rate limits?
 
 ### CRM request contract (as sent by `api/submit-lead.js`)
 

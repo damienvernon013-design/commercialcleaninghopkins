@@ -1,0 +1,518 @@
+{
+    "ResponseCode": "200",
+    "ResponseMsg": "login success!",
+    "data": {
+        "SCHEDULES": [
+            {
+                "Id": 1,
+                "Title": "08:00 am"
+            },
+            {
+                "Id": 2,
+                "Title": "08:15 am"
+            },
+            {
+                "Id": 3,
+                "Title": "08:30 am"
+            },
+            {
+                "Id": 4,
+                "Title": "08:45 am"
+            },
+            {
+                "Id": 5,
+                "Title": "09:00 am"
+            },
+            {
+                "Id": 6,
+                "Title": "09:15 am"
+            },
+            {
+                "Id": 7,
+                "Title": "09:30 am"
+            },
+            {
+                "Id": 8,
+                "Title": "09:45 am"
+            },
+            {
+                "Id": 9,
+                "Title": "10:00 am"
+            },
+            {
+                "Id": 10,
+                "Title": "10:15 am"
+            },
+            {
+                "Id": 11,
+                "Title": "10:30 am"
+            },
+            {
+                "Id": 12,
+                "Title": "10:45 am"
+            },
+            {
+                "Id": 13,
+                "Title": "11:00 am"
+            },
+            {
+                "Id": 14,
+                "Title": "11:15 am"
+            },
+            {
+                "Id": 15,
+                "Title": "11:30 am"
+            },
+            {
+                "Id": 16,
+                "Title": "11:45 am"
+            },
+            {
+                "Id": 17,
+                "Title": "12:00 pm"
+            },
+            {
+                "Id": 18,
+                "Title": "12:15 pm"
+            },
+            {
+                "Id": 19,
+                "Title": "12:30 pm"
+            },
+            {
+                "Id": 20,
+                "Title": "12:45 pm"
+            },
+            {
+                "Id": 21,
+                "Title": "01:00 pm"
+            },
+            {
+                "Id": 22,
+                "Title": "01:15 pm"
+            },
+            {
+                "Id": 23,
+                "Title": "01:30 pm"
+            },
+            {
+                "Id": 24,
+                "Title": "01:45 pm"
+            },
+            {
+                "Id": 25,
+                "Title": "02:00 pm"
+            },
+            {
+                "Id": 26,
+                "Title": "02:15 pm"
+            },
+            {
+                "Id": 27,
+                "Title": "02:30 pm"
+            },
+            {
+                "Id": 28,
+                "Title": "02:45 pm"
+            },
+            {
+                "Id": 29,
+                "Title": "03:00 pm"
+            },
+            {
+                "Id": 30,
+                "Title": "03:15 pm"
+            },
+            {
+                "Id": 31,
+                "Title": "03:30 pm"
+            },
+            {
+                "Id": 32,
+                "Title": "03:45 pm"
+            },
+            {
+                "Id": 33,
+                "Title": "04:00 pm"
+            },
+            {
+                "Id": 34,
+                "Title": "04:15 pm"
+            },
+            {
+                "Id": 35,
+                "Title": "04:30 pm"
+            },
+            {
+                "Id": 36,
+                "Title": "04:45 pm"
+            },
+            {
+                "Id": 37,
+                "Title": "05:00 pm"
+            },
+            {
+                "Id": 38,
+                "Title": "05:30 pm"
+            },
+            {
+                "Id": 39,
+                "Title": "05:45 pm"
+            }
+        ],
+        "QUESTIONS": [
+            {
+                "Question": "To make sure the quotes are accurate, how many times a week does your facility typically need to be cleaned?",
+                "QuesID": "1",
+                "Type": "S",
+                "OPTIONS": [
+                    {
+                        "AnsID": "103",
+                        "Answer": "1x per week"
+                    },
+                    {
+                        "AnsID": "104",
+                        "Answer": "2x per week"
+                    },
+                    {
+                        "AnsID": "105",
+                        "Answer": "3x per week"
+                    },
+                    {
+                        "AnsID": "106",
+                        "Answer": "4x per week"
+                    },
+                    {
+                        "AnsID": "107",
+                        "Answer": "5x per week"
+                    },
+                    {
+                        "AnsID": "108",
+                        "Answer": "6x per week"
+                    },
+                    {
+                        "AnsID": "109",
+                        "Answer": "7x per week"
+                    }
+                ]
+            },
+            {
+                "Question": "So we're on the same page, do you currently have a cleaning company, or is the cleaning handled in-house by your own staff?",
+                "QuesID": "2",
+                "Type": "S",
+                "OPTIONS": [
+                    {
+                        "AnsID": "201",
+                        "Answer": "In house - we clean our own office, but looking to hire a cleaner"
+                    },
+                    {
+                        "AnsID": "202",
+                        "Answer": "Outsourced - we pay a cleaning company"
+                    },
+                    {
+                        "AnsID": "203",
+                        "Answer": "We are a new company - we are looking for a cleaner"
+                    },
+                    {
+                        "AnsID": "204",
+                        "Answer": "We are relocating our current office"
+                    },
+                    {
+                        "AnsID": "205",
+                        "Answer": "We are opening a new location"
+                    }
+                ]
+            },
+            {
+                "Question": "Current cleaners are?",
+                "QuesID": "3",
+                "Type": "C",
+                "OPTIONS": [
+                    {
+                        "AnsID": "301",
+                        "Answer": "Not dusting well"
+                    },
+                    {
+                        "AnsID": "302",
+                        "Answer": "Not cleaning restrooms well"
+                    },
+                    {
+                        "AnsID": "303",
+                        "Answer": "Missing some obvious things"
+                    },
+                    {
+                        "AnsID": "304",
+                        "Answer": "Not following their cleaning schedule"
+                    },
+                    {
+                        "AnsID": "305",
+                        "Answer": "Not communicating"
+                    },
+                    {
+                        "AnsID": "306",
+                        "Answer": "The entryway could look better"
+                    },
+                    {
+                        "AnsID": "309",
+                        "Answer": "Not showing up when scheduled"
+                    },
+                    {
+                        "AnsID": "308",
+                        "Answer": "They may be retiring soon or moving away"
+                    },
+                    {
+                        "AnsID": "310",
+                        "Answer": "Not English Speaking "
+                    },
+                    {
+                        "AnsID": "311",
+                        "Answer": "Not proper insurance"
+                    }
+                ]
+            },
+            {
+                "Question": "And just so our providers know what they're up against, how would you rate your current service on a scale of 1 to 5 ?",
+                "QuesID": "4",
+                "Type": "S",
+                "OPTIONS": [
+                    {
+                        "AnsID": "401",
+                        "Answer": "1"
+                    },
+                    {
+                        "AnsID": "402",
+                        "Answer": "2"
+                    },
+                    {
+                        "AnsID": "403",
+                        "Answer": "3"
+                    },
+                    {
+                        "AnsID": "404",
+                        "Answer": "4"
+                    },
+                    {
+                        "AnsID": "405",
+                        "Answer": "5"
+                    }
+                ]
+            },
+            {
+                "Question": "When do you want the cleaners to come: During the Day/ After Hours/ We are flexible",
+                "QuesID": "10",
+                "Type": "S",
+                "OPTIONS": [
+                    {
+                        "AnsID": "802",
+                        "Answer": "During the day"
+                    },
+                    {
+                        "AnsID": "803",
+                        "Answer": "After hours"
+                    },
+                    {
+                        "AnsID": "804",
+                        "Answer": "We are flexible"
+                    }
+                ]
+            },
+            {
+                "Question": "We can send you anywhere from 2 to 5 qualified cleaners so you can compare. Most companies find that 3 gives them the perfect balance of choice without being overwhelming. How many would you like to meet with?",
+                "QuesID": "5",
+                "Type": "S",
+                "OPTIONS": [
+                    {
+                        "AnsID": "501",
+                        "Answer": "1"
+                    },
+                    {
+                        "AnsID": "502",
+                        "Answer": "2"
+                    },
+                    {
+                        "AnsID": "503",
+                        "Answer": "3"
+                    },
+                    {
+                        "AnsID": "504",
+                        "Answer": "4"
+                    },
+                    {
+                        "AnsID": "505",
+                        "Answer": "5"
+                    }
+                ]
+            }
+        ],
+        "INDUSTRIES": [
+            {
+                "IndustryID": 1,
+                "Industry": "Churches / religious institutions"
+            },
+            {
+                "IndustryID": 2,
+                "Industry": "Learning centers"
+            },
+            {
+                "IndustryID": 3,
+                "Industry": "Fitness centers"
+            },
+            {
+                "IndustryID": 4,
+                "Industry": "Medical"
+            },
+            {
+                "IndustryID": 5,
+                "Industry": "Dental"
+            },
+            {
+                "IndustryID": 6,
+                "Industry": "HVAC - plumbing, heating, electric"
+            },
+            {
+                "IndustryID": 7,
+                "Industry": "Manufacturing"
+            },
+            {
+                "IndustryID": 8,
+                "Industry": "Legal - law offices"
+            },
+            {
+                "IndustryID": 9,
+                "Industry": "Engineering"
+            },
+            {
+                "IndustryID": 10,
+                "Industry": "Apartment / condo communities"
+            },
+            {
+                "IndustryID": 11,
+                "Industry": "Personal growth -  message, meditation"
+            },
+            {
+                "IndustryID": 12,
+                "Industry": "Salons - hair, nail"
+            },
+            {
+                "IndustryID": 13,
+                "Industry": "Real estate, title companies, etc."
+            },
+            {
+                "IndustryID": 14,
+                "Industry": "Veterinarian, grooming, pet care"
+            },
+            {
+                "IndustryID": 15,
+                "Industry": "Entertainment - family fun centers, play center"
+            },
+            {
+                "IndustryID": 16,
+                "Industry": "Car dealerships"
+            },
+            {
+                "IndustryID": 17,
+                "Industry": "Restaurants - food prep, culinary schools"
+            },
+            {
+                "IndustryID": 18,
+                "Industry": "Universities - higher learning centers"
+            },
+            {
+                "IndustryID": 19,
+                "Industry": "Government offices"
+            },
+            {
+                "IndustryID": 20,
+                "Industry": "Trucking -logistics"
+            },
+            {
+                "IndustryID": 21,
+                "Industry": "Accounting - bookkeeping, tax prep offices"
+            },
+            {
+                "IndustryID": 22,
+                "Industry": "Retail locations - jewelry, clothing, etc."
+            },
+            {
+                "IndustryID": 23,
+                "Industry": "Distribution center"
+            },
+            {
+                "IndustryID": 24,
+                "Industry": "Car / truck rental"
+            },
+            {
+                "IndustryID": 25,
+                "Industry": "Builders / contractors"
+            },
+            {
+                "IndustryID": 26,
+                "Industry": "Bars - night clubs"
+            },
+            {
+                "IndustryID": 27,
+                "Industry": "Microbrewery"
+            },
+            {
+                "IndustryID": 28,
+                "Industry": "Funeral home"
+            },
+            {
+                "IndustryID": 29,
+                "Industry": "Suppliers"
+            },
+            {
+                "IndustryID": 30,
+                "Industry": "Agriculture"
+            },
+            {
+                "IndustryID": 32,
+                "Industry": "Security companies / Facility services"
+            },
+            {
+                "IndustryID": 33,
+                "Industry": "Automotive Service"
+            },
+            {
+                "IndustryID": 34,
+                "Industry": "Exercise studio - Yoga, Dance"
+            },
+            {
+                "IndustryID": 35,
+                "Industry": "IT-Information Technology"
+            },
+            {
+                "IndustryID": 36,
+                "Industry": "Marketing"
+            },
+            {
+                "IndustryID": 37,
+                "Industry": "Advertising"
+            },
+            {
+                "IndustryID": 38,
+                "Industry": "Healthcare"
+            },
+            {
+                "IndustryID": 39,
+                "Industry": "Daycares"
+            },
+            {
+                "IndustryID": 40,
+                "Industry": "Beauty & Wellness"
+            },
+            {
+                "IndustryID": 41,
+                "Industry": "Hospitality"
+            },
+            {
+                "IndustryID": 42,
+                "Industry": "Events"
+            },
+            {
+                "IndustryID": 43,
+                "Industry": "Architecture"
+            }
+        ]
+    }
+}
