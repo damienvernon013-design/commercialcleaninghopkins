@@ -3,6 +3,8 @@
 
   var UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
   var STORAGE_KEY = 'qm_utm_params';
+  var MIN_PHONE_DIGITS = 10;
+  var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   function captureUtmParams() {
     var params = new URLSearchParams(window.location.search);
@@ -81,6 +83,16 @@
 
       if (!payload.name || !payload.phone) {
         setStatus(form, 'Please fill in your name and phone number.', true);
+        return;
+      }
+
+      if (payload.phone.replace(/\D/g, '').length < MIN_PHONE_DIGITS) {
+        setStatus(form, 'Please enter a valid phone number with area code.', true);
+        return;
+      }
+
+      if (payload.email && !EMAIL_PATTERN.test(payload.email)) {
+        setStatus(form, 'Please enter a valid email address, or leave it blank.', true);
         return;
       }
 
