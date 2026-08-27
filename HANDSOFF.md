@@ -8,7 +8,37 @@ push to `main` and Vercel builds it.
 
 ---
 
-## Session 2026-08-27 — CRM questionnaire IDs captured
+## Session 2026-08-27 (pt 2) — CRM dev team confirmed the push_lead contract
+
+Got email answers from the CRM dev team. Key points (full detail in
+`CLAUDE.md` → "CRM dev team answers"):
+
+- **`appointments[]` is mandatory**, ≥ 1 entry. Date must be ≥ today + 2
+  days AND a weekday (Mon–Fri). `timeid` = SCHEDULES ID 1–39.
+- **Only `email2` and `notes` are optional** — every other field in the
+  payload is required.
+- **`number_of_quotes` = `appointments.length`** (number of slots picked).
+- `questions[]`: Type C → array of answer IDs; Type S → single answer ID.
+- No submit-time dedupe. Validation failure → HTTP `400` with
+  `{ResponseCode, ResponseMsg}`. Rate limit 10 leads/min.
+
+**What this means:** the live integration (name/phone only, `questions: []`,
+`appointments: []`) is accepted today but is **not compliant** with the
+documented contract. Full compliance = build the multi-step quote wizard
+(6 questions + industry + N appointment slots) like the parent QuoteMasters
+site.
+
+**Next:** asked the dev team for the canonical fully-documented payload.
+When it arrives, build the full form to that spec. `api/crm-faq-reference.json`
+already has every ID needed.
+
+**Open risk:** if the CRM tightens validation before the full form ships,
+the live forms start failing. No timeline given. Monitor Vercel logs for
+`502` spikes on `/api/submit-lead`.
+
+---
+
+## Session 2026-08-27 (pt 1) — CRM questionnaire IDs captured
 
 1. **`get_lead_faq` endpoint works with the same token.** Called
    `GET https://thequotemasters.com/crm_api/api.php?action=get_lead_faq` and
@@ -138,12 +168,14 @@ push to `main` and Vercel builds it.
 - **No CLI/Vercel deploy verification** — repo is connected to Vercel;
   pushing to `main` triggers the build. Nobody has run `vercel` locally.
   Production behaviour is instead confirmed via the Vercel runtime logs.
-- ~~**No CRM questions[] mapping**~~ — PARTIALLY RESOLVED 2026-08-27: the
-  `get_lead_faq` endpoint returns the full question/answer/industry/
-  time-slot ID list (snapshot in `api/crm-faq-reference.json`). The mapping
-  is now known; `api/submit-lead.js` still sends `questions: []` by choice
-  (the site's forms don't ask those questions yet). Wire them in if/when the
-  fuller multi-step quote funnel is built.
+- **CRM `questions[]` / `appointments[]` not sent** — IDs are now known
+  (`get_lead_faq` snapshot in `api/crm-faq-reference.json`, 2026-08-27) and
+  the dev team has confirmed both arrays are **mandatory** per the
+  documented contract. The live forms still send empty arrays and are
+  accepted on lenient validation. **To do:** build the full multi-step
+  quote wizard (6 questions + industry + N appointment slots) to the
+  canonical payload spec once the dev team sends it. See the 2026-08-27
+  (pt 2) session notes and `CLAUDE.md` → "CRM dev team answers".
 
 ## Required before traffic hits the contact/quote forms
 
@@ -160,6 +192,14 @@ push to `main` and Vercel builds it.
       `/request-a-quote/` page as a final smoke test.
 - [ ] Confirm `CRM_API_TOKEN` is set for the **Preview** environment too
       (only Production was verified).
+- [ ] **Build the full multi-step quote wizard** to match the CRM's
+      documented `push_lead` contract (all fields required except
+      `email2`/`notes`; `questions[]` + `appointments[]` mandatory;
+      appointment date ≥ +2 days & weekday; `number_of_quotes` =
+      slot count). Blocked on the dev team sending the canonical payload
+      doc. Interim minimal form works but is non-compliant.
+- [ ] Monitor Vercel logs for `502` on `/api/submit-lead` — signals the
+      CRM has tightened validation and the minimal payload is now rejected.
 
 ## Carried over from original build (QA.md) — still open
 
@@ -192,3 +232,4 @@ push to `main` and Vercel builds it.
 | Original-build files | `api/submit-lead.js`, `assets/js/lead-form.js`, `vercel.json`, `.gitignore` |
 | Changed 2026-08-26 | `assets/js/lead-form.js` (client validation), `CLAUDE.md`, `HANDSOFF.md` |
 | Changed 2026-08-27 | `api/crm-faq-reference.json` (new), `CLAUDE.md`, `HANDSOFF.md` |
+| CRM contract status | Minimal payload accepted (live) but non-compliant; full wizard needed — awaiting canonical payload doc from CRM dev team |

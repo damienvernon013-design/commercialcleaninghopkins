@@ -75,8 +75,10 @@ The CRM PushLead payload accepts a `questions[]` array of
 `{question_id, answer_id}` pairs from a CRM-side questionnaire. **This
 site's forms currently send `questions: []`** and fold the free-text fields
 (sqft, space type, frequency, notes) into `customer.notes` instead. A lead
-with `questions: []` and `appointments: []` is accepted — verified
-2026-08-26.
+with `questions: []` and `appointments: []` is accepted today (verified
+2026-08-26) **but the CRM dev team says both arrays are mandatory** — see
+"CRM dev team answers" below. The minimal payload works on lenient
+validation that may tighten.
 
 ### CRM questionnaire IDs — `api/crm-faq-reference.json`
 
@@ -110,21 +112,42 @@ Question/answer map (from that snapshot):
 - QuesID values are **not** sequential (1,2,3,4,10,5) — use them as
   returned.
 
-### Open questions with the CRM dev team (as of 2026-08-27)
+### CRM dev team answers (received 2026-08-27)
 
-Not blocking — the current minimal integration works. Answers needed only
-if the fuller multi-step funnel (matching the parent site's quote wizard)
-gets built:
+The CRM dev team confirmed the `push_lead` contract by email:
 
-- Is `appointments[]` required? Any date/weekday/lead-time restrictions on
-  `timeid`?
-- Which fields are hard-required beyond `customer.first_name` +
-  `customer.phone`? (`zip`, `industry`, `last_name`, `email`,
-  `number_of_quotes`, ≥1 `questions[]` entry?)
-- Is omitting a skipped question OK, or must every FAQ question be present?
-- Duplicate/retry handling — does the API dedupe? Idempotency key?
-- Validation-error response shape (status + body)?
-- Rate limits?
+- **`appointments[]` is mandatory** (≥ 1 entry). Date validation: the
+  appointment date must be **≥ today + 2 days** AND fall on a **working day
+  (Mon–Fri)**. `timeid` is a SCHEDULES ID `1–39`.
+- **Almost every field is required.** Only `customer.email2` and
+  `customer.notes` are optional — everything else in the body (`zip`,
+  `industry`, all `customer.*` incl. `company_name`/`position`/`address`/
+  `service_address`, all `questions`, `number_of_quotes`) is mandatory.
+- **`number_of_quotes` = the number of appointment slots selected**
+  (i.e. `appointments.length`), not the QuesID 5 answer.
+- **`questions[]` types:** Type `C` (checkbox, e.g. QuesID 3) → `answer_id`
+  is an array of strings; Type `S` (select) → `answer_id` is a single
+  string. (Confirmed as we'd guessed.)
+- **No dedupe on submit.** Every request creates a new lead. They may add
+  dedupe in their panel later. Guard against double-submit client-side.
+- **Validation-error response:** HTTP `400` with body
+  `{"ResponseCode": "400", "ResponseMsg": "Incomplete data. All main and customer fields are required."}`
+  (note: this is the *CRM's* shape — `api/submit-lead.js` translates upstream
+  failures to its own `502 {ok:false,error:"Lead service unavailable"}`).
+- **Rate limit:** 10 leads per minute.
+
+**Implication:** the current live integration (`questions: []`,
+`appointments: []`, only name/phone/email/notes populated) is being
+accepted today but is **not compliant** with the documented contract — it
+relies on lenient validation that could tighten. Full compliance requires
+building the multi-step wizard (all 6 questions + industry picker + N
+appointment date/time slots), matching the parent QuoteMasters site.
+
+**Still awaited:** a canonical, fully-documented `push_lead` payload from
+the dev team (every field, required/optional, types, date format, a
+worked example with all 6 questions + multi-slot `appointments[]`). Build
+the full form to that spec when it arrives; `api/crm-faq-reference.json`
+already has the ID lists needed.
 
 ### CRM request contract (as sent by `api/submit-lead.js`)
 
