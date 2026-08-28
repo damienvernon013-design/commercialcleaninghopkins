@@ -1,6 +1,7 @@
 # Handoff — commercialcleaninghopkins.com
 
-**Status: LIVE — contact/quote forms verified working end-to-end**
+**Status: LIVE — both lead forms now run the CRM-compliant quote wizard,
+verified against the live CRM 2026-08-28**
 
 Static 43-page HTML microsite for Hopkins Commercial Cleaning, deployed on
 Vercel and connected to GitHub `main` for auto-deploy. No CLI deploy step —
@@ -8,19 +9,108 @@ push to `main` and Vercel builds it.
 
 ---
 
+## Session 2026-08-28 — quote wizard built; CRM contract corrected
+
+### The headline: production was silently dropping every lead
+
+Probing the live CRM revealed it had tightened validation. The payload the
+site was sending (`questions: []`, `appointments: []`, blank
+`company_name`/`position`) is now **rejected** with
+`404 "Incomplete data. All main and customer fields are required."` Both
+`/contact/` and `/request-a-quote/` were losing every submission. This is
+the exact risk flagged in the 2026-08-27 notes; it has now happened.
+**Fixed** — both pages send compliant payloads.
+
+### The published API PDF is wrong
+
+The CRM-QM API PDF documents the quote-count key as `number_of_quotes`.
+The live endpoint **rejects that** and requires **`num_of_quotes`** — the
+PDF's own printed example payload fails verbatim. Confirmed by isolating
+the variable:
+
+| Payload | Result |
+|---|---|
+| PDF example, verbatim | `404 Incomplete data` |
+| Ours, `number_of_quotes` | `404 Incomplete data` |
+| Ours, **`num_of_quotes`** | **`201 Lead pushed successfully!`** |
+
+Also: a successful push returns **`ResponseCode: 201`**, not `200`. Code
+accepting only `200` reports failure on every success.
+
+**Worth telling the CRM dev team** — their documentation is wrong on both
+counts, and their 2026-08-27 email repeated the wrong key name.
+
+### Built: the multi-step quote wizard
+
+`assets/js/quote-wizard.js` — 9 steps matching the parent QuoteMasters
+funnel: the 5 CRM questions → how many companies to meet (which sets the
+slot count) → N date/time pickers → industry + contact details → review and
+confirm. Now used by **both** `/contact/` and `/request-a-quote/`.
+
+Extras: sessionStorage drafts (survive refresh; stale dates dropped),
+teaser-form prefill from `?name=&phone=&city=&sqft=` (those params were
+previously discarded entirely), double-submit guard, `<noscript>` fallback
+to the phone number, inline per-step validation mirroring every server rule.
+
+### Removed
+
+`assets/js/lead-form.js` and the API's legacy flat-payload branch. Nothing
+referenced them once both pages moved to the wizard, and the CRM rejects
+that payload shape now — leaving it would have been a trap.
+
+### Verified against the live CRM (not documentation)
+
+| Rule | Finding |
+|---|---|
+| `questions[]` non-empty | required |
+| `appointments[]` non-empty | required |
+| `company_name`, `position` non-blank | required |
+| date ≥ today+2 and Mon–Fri, `timeid` 1–39 | enforced |
+| `service_address` | **optional** (dev team said required — wrong) |
+| all 6 questions | **not** required — one is enough |
+| `num_of_quotes` == `appointments.length` | not enforced (we match it anyway) |
+
+Plus 31/31 offline validation cases, and live submissions with 2 and 3
+appointment slots both returning `200 {ok:true}`.
+
+### Action items from this session
+
+- [ ] **Delete ~12 test leads from the CRM.** Marked
+      `company_name`: `TEST IGNORE` / `TEST LEAD PLEASE IGNORE` /
+      `TEST CONTACT PAGE IGNORE`; `utm_source`: `PROBE`, `PROBE2`,
+      `WIZARD-LOCALHOST-TEST`, `CONTACT-WIZARD-FINAL-TEST`; phones
+      `5550100199` / `5551234567`.
+- [ ] **Tell the CRM dev team** the PDF documents the wrong key
+      (`number_of_quotes` → `num_of_quotes`) and omits that success is
+      `ResponseCode 201`.
+- [ ] **Smoke-test both forms on the Vercel preview/production deploy**
+      after this ships — click through all 9 steps in a real browser.
+- [ ] Ask the dev team about their anti-spam / verification-code API (the
+      parent site sends an SMS/email code before submitting; we submit
+      directly and have no endpoint for that).
+
+---
+
 ## Session 2026-08-27 (pt 2) — CRM dev team confirmed the push_lead contract
 
-Got email answers from the CRM dev team. Key points (full detail in
-`CLAUDE.md` → "CRM dev team answers"):
+Got email answers from the CRM dev team. Recorded here as what they said —
+**three points were later disproved by live testing on 2026-08-28; see that
+session for the verified contract.**
 
 - **`appointments[]` is mandatory**, ≥ 1 entry. Date must be ≥ today + 2
-  days AND a weekday (Mon–Fri). `timeid` = SCHEDULES ID 1–39.
-- **Only `email2` and `notes` are optional** — every other field in the
-  payload is required.
-- **`number_of_quotes` = `appointments.length`** (number of slots picked).
+  days AND a weekday (Mon–Fri). `timeid` = SCHEDULES ID 1–39. ✅ confirmed
+- **Only `email2` and `notes` are optional** — every other field required.
+  ❌ **wrong**: `service_address` is also optional, and only one
+  `questions[]` entry is needed, not all six.
+- **`number_of_quotes` = `appointments.length`.** ❌ **wrong key** — the
+  live API requires **`num_of_quotes`**; and the count is not actually
+  enforced against `appointments.length`.
 - `questions[]`: Type C → array of answer IDs; Type S → single answer ID.
-- No submit-time dedupe. Validation failure → HTTP `400` with
-  `{ResponseCode, ResponseMsg}`. Rate limit 10 leads/min.
+  ✅ confirmed
+- Validation failure → `{ResponseCode, ResponseMsg}`. ✅ confirmed, though
+  the failure code is `404` and **success is `201`**, which they didn't say.
+- No submit-time dedupe; rate limit 10 leads/min. (Not independently
+  verified.)
 
 **What this means:** the live integration (name/phone only, `questions: []`,
 `appointments: []`) is accepted today but is **not compliant** with the
@@ -35,6 +125,12 @@ already has every ID needed.
 **Open risk:** if the CRM tightens validation before the full form ships,
 the live forms start failing. No timeline given. Monitor Vercel logs for
 `502` spikes on `/api/submit-lead`.
+
+> **Update 2026-08-28:** this risk materialised — the CRM had already
+> tightened validation and was rejecting every lead. Resolved by building
+> the wizard. The dev team's canonical payload never arrived; the contract
+> was established by probing the live endpoint instead, which also proved
+> parts of their email answer wrong. See the 2026-08-28 session above.
 
 ---
 
@@ -192,14 +288,13 @@ the live forms start failing. No timeline given. Monitor Vercel logs for
       `/request-a-quote/` page as a final smoke test.
 - [ ] Confirm `CRM_API_TOKEN` is set for the **Preview** environment too
       (only Production was verified).
-- [ ] **Build the full multi-step quote wizard** to match the CRM's
-      documented `push_lead` contract (all fields required except
-      `email2`/`notes`; `questions[]` + `appointments[]` mandatory;
-      appointment date ≥ +2 days & weekday; `number_of_quotes` =
-      slot count). Blocked on the dev team sending the canonical payload
-      doc. Interim minimal form works but is non-compliant.
-- [ ] Monitor Vercel logs for `502` on `/api/submit-lead` — signals the
-      CRM has tightened validation and the minimal payload is now rejected.
+- [x] **Build the full multi-step quote wizard** — done 2026-08-28, live on
+      both `/contact/` and `/request-a-quote/`, verified against the real
+      CRM. Note the contract differs from the dev team's email in three
+      places (`num_of_quotes` key, `201` success code, `service_address`
+      optional) — see the 2026-08-28 session notes.
+- [ ] Monitor Vercel logs for `502` on `/api/submit-lead` — still the
+      early-warning signal if the CRM changes its rules again.
 
 ## Carried over from original build (QA.md) — still open
 
@@ -229,7 +324,8 @@ the live forms start failing. No timeline given. Monitor Vercel logs for
 | CRM questionnaire IDs | `api/crm-faq-reference.json` (snapshot) — mapping table in `CLAUDE.md` |
 | Secret required | `CRM_API_TOKEN` (Vercel env var — not in repo; set in Production, verify Preview) |
 | Local form testing | `CRM_API_TOKEN` in `.env.local` (gitignored) + Node script calling the handler directly — see `CLAUDE.md` |
-| Original-build files | `api/submit-lead.js`, `assets/js/lead-form.js`, `vercel.json`, `.gitignore` |
-| Changed 2026-08-26 | `assets/js/lead-form.js` (client validation), `CLAUDE.md`, `HANDSOFF.md` |
+| Lead capture | `assets/js/quote-wizard.js` (9-step wizard) on both `/contact/` and `/request-a-quote/` |
+| Original-build files | `api/submit-lead.js`, `vercel.json`, `.gitignore` (`assets/js/lead-form.js` deleted 2026-08-28) |
 | Changed 2026-08-27 | `api/crm-faq-reference.json` (new), `CLAUDE.md`, `HANDSOFF.md` |
-| CRM contract status | Minimal payload accepted (live) but non-compliant; full wizard needed — awaiting canonical payload doc from CRM dev team |
+| Changed 2026-08-28 | `assets/js/quote-wizard.js` (new), `api/submit-lead.js`, `contact/index.html`, `request-a-quote/index.html`, `styles.css`; `assets/js/lead-form.js` deleted |
+| CRM contract status | **Compliant and verified live 2026-08-28.** Key is `num_of_quotes` (NOT the PDF's `number_of_quotes`); success is `ResponseCode 201`. See `CLAUDE.md`. |

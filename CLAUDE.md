@@ -10,8 +10,10 @@ serverless function.
 - Plain HTML files, one `index.html` per route (e.g. `/about/index.html` →
   `/about/`). No templating — each page is fully self-contained.
 - `styles.css` — single global stylesheet, no preprocessor.
-- `assets/js/lead-form.js` — vanilla JS, no dependencies. Handles UTM capture
-  and form submission for both lead forms.
+- `assets/js/quote-wizard.js` — vanilla JS, no dependencies. The multi-step
+  quote wizard used by **both** lead pages. Handles UTM capture, teaser-form
+  prefill, per-step validation, sessionStorage draft persistence, and the
+  CRM-shaped submit. This is the only client-side script on the site.
 - `api/submit-lead.js` — Vercel serverless function (Node, CommonJS
   `module.exports`). Proxies lead submissions to the CRM-QM `push_lead`
   endpoint. This is the only server-side code in the project. Uses the Node
@@ -60,25 +62,40 @@ covered by `.env*.local` in `.gitignore`). See "Testing" below.
 
 ## Lead forms
 
-Two real forms POST to `/api/submit-lead`:
+Both lead pages run the same multi-step quote wizard
+(`assets/js/quote-wizard.js`) and POST to `/api/submit-lead`:
 - `/contact/`
 - `/request-a-quote/`
 
 All other pages have smaller quote-teaser forms that GET-redirect to
 `/request-a-quote/` (by design — not broken, just prefill/entry points).
+The wizard reads `?name=&phone=&city=&sqft=` off that redirect and prefills
+its details step.
 
 `api/submit-lead.js` holds the CRM Bearer token via `process.env.CRM_API_TOKEN`.
 **Never hardcode the token in source.** It must be set in Vercel project
 environment variables (Production + Preview).
 
-The CRM PushLead payload accepts a `questions[]` array of
-`{question_id, answer_id}` pairs from a CRM-side questionnaire. **This
-site's forms currently send `questions: []`** and fold the free-text fields
-(sqft, space type, frequency, notes) into `customer.notes` instead. A lead
-with `questions: []` and `appointments: []` is accepted today (verified
-2026-08-26) **but the CRM dev team says both arrays are mandatory** — see
-"CRM dev team answers" below. The minimal payload works on lenient
-validation that may tighten.
+### The wizard
+
+9 steps, driven by data at the top of `assets/js/quote-wizard.js`:
+
+1–5. The five CRM questions (QuesID 1, 2, 3, 4, 10). QuesID 3 is the only
+   optional one (multi-select checkboxes); the rest are required radios.
+6. QuesID 5 — "how many companies to meet". **This choice sets how many
+   appointment slots step 7 renders.**
+7. N date + time pickers. The date input's `min` is the first bookable
+   weekday; picking a weekend or a too-soon date is rejected inline.
+8. Industry dropdown (42 options) + company/first/last/position/address/
+   phone/email fields.
+9. Review summary + consent checkbox + Confirm.
+
+Other behaviour: sessionStorage draft persistence (survives refresh; stale
+appointment dates are dropped on load), double-submit guard, UTM capture,
+`<noscript>` fallback pointing at the phone number.
+
+Because QuesID 1/2/4/10/5 are all required, `questions[]` can never be
+submitted empty — which the CRM requires (see below).
 
 ### CRM questionnaire IDs — `api/crm-faq-reference.json`
 
@@ -108,86 +125,108 @@ Question/answer map (from that snapshot):
   reference file.
 - `appointments[]` entries are `{date: "YYYY-MM-DD", timeid: "<1–39>"}`.
   39 time slots, 08:00 am–05:45 pm, in the `SCHEDULES` array.
-- `number_of_quotes` should match the answer picked for QuesID 5.
+- `appointments[]` entries are `{date: "YYYY-MM-DD", timeid: "<1–39>"}`.
+  39 time slots, 08:00 am–05:45 pm, in the `SCHEDULES` array.
 - QuesID values are **not** sequential (1,2,3,4,10,5) — use them as
   returned.
 
-### CRM dev team answers (received 2026-08-27)
+### ⚠ The published API PDF is WRONG — use this instead
 
-The CRM dev team confirmed the `push_lead` contract by email:
+**The quote-count key is `num_of_quotes`, NOT `number_of_quotes`.** The
+CRM-QM API PDF documents `number_of_quotes`, and its own printed example
+payload is **rejected verbatim** by the live endpoint. Verified by direct
+probing 2026-08-28:
 
-- **`appointments[]` is mandatory** (≥ 1 entry). Date validation: the
-  appointment date must be **≥ today + 2 days** AND fall on a **working day
-  (Mon–Fri)**. `timeid` is a SCHEDULES ID `1–39`.
-- **Almost every field is required.** Only `customer.email2` and
-  `customer.notes` are optional — everything else in the body (`zip`,
-  `industry`, all `customer.*` incl. `company_name`/`position`/`address`/
-  `service_address`, all `questions`, `number_of_quotes`) is mandatory.
-- **`number_of_quotes` = the number of appointment slots selected**
-  (i.e. `appointments.length`), not the QuesID 5 answer.
-- **`questions[]` types:** Type `C` (checkbox, e.g. QuesID 3) → `answer_id`
-  is an array of strings; Type `S` (select) → `answer_id` is a single
-  string. (Confirmed as we'd guessed.)
-- **No dedupe on submit.** Every request creates a new lead. They may add
-  dedupe in their panel later. Guard against double-submit client-side.
-- **Validation-error response:** HTTP `400` with body
-  `{"ResponseCode": "400", "ResponseMsg": "Incomplete data. All main and customer fields are required."}`
-  (note: this is the *CRM's* shape — `api/submit-lead.js` translates upstream
-  failures to its own `502 {ok:false,error:"Lead service unavailable"}`).
-- **Rate limit:** 10 leads per minute.
+| Payload | CRM response |
+|---|---|
+| PDF's printed example, verbatim | `404 Incomplete data` |
+| Ours with `number_of_quotes` | `404 Incomplete data` |
+| Ours with **`num_of_quotes`** | **`201 Lead pushed successfully!`** |
 
-**Implication:** the current live integration (`questions: []`,
-`appointments: []`, only name/phone/email/notes populated) is being
-accepted today but is **not compliant** with the documented contract — it
-relies on lenient validation that could tighten. Full compliance requires
-building the multi-step wizard (all 6 questions + industry picker + N
-appointment date/time slots), matching the parent QuoteMasters site.
+**Success is `ResponseCode: 201`, not `200`.** Code that only accepts `200`
+will report failure on every successful lead.
 
-**Still awaited:** a canonical, fully-documented `push_lead` payload from
-the dev team (every field, required/optional, types, date format, a
-worked example with all 6 questions + multi-slot `appointments[]`). Build
-the full form to that spec when it arrives; `api/crm-faq-reference.json`
-already has the ID lists needed.
+### CRM contract as VERIFIED against the live endpoint (2026-08-28)
+
+Established by sending real probe payloads, not from documentation:
+
+| Rule | Status |
+|---|---|
+| `questions[]` must be **non-empty** | enforced — empty ⇒ `404` |
+| `appointments[]` must be **non-empty** | enforced — empty ⇒ `404` |
+| `customer.company_name` non-blank | enforced — blank ⇒ `404` |
+| `customer.position` non-blank | enforced — blank ⇒ `404` |
+| Appointment date ≥ today+2 **and** Mon–Fri | enforced |
+| `timeid` in 1–39 | enforced |
+| `customer.service_address` | **optional** (dev team said required — they were wrong) |
+| `customer.notes` | optional |
+| All 6 questions required | **No** — one question is enough |
+| `num_of_quotes` == `appointments.length` | **Not enforced** (we keep them matched anyway) |
+
+Where this contradicts the dev team's 2026-08-27 email, **the live probe
+wins** — it is what the server actually does.
+
+Unverified (taken from the dev team, not tested): no submit-time dedupe,
+rate limit 10 leads/min.
 
 ### CRM request contract (as sent by `api/submit-lead.js`)
 
 - **Endpoint:** `POST https://thequotemasters.com/crm_api/api.php?action=push_lead`
 - **Auth:** `Authorization: Bearer ${CRM_API_TOKEN}`
-- **Fixed payload values:** `industry: 23`, `zip: "55343"` (Hopkins, MN),
-  `number_of_quotes: "1"`, `questions: []`, `appointments: []`.
-- **Name handling:** the single `name` field is split on whitespace —
-  first token → `first_name`, remainder → `last_name` (or `"-"` if only one
-  token).
-- **Address:** the optional `city` field (only present on some teaser
-  prefills) fills both `address` and `service_address`; defaults to
-  `"Hopkins, MN"`.
+- **Fixed value:** `zip: "55343"` (Hopkins, MN). Everything else comes from
+  the wizard.
+- **`num_of_quotes`:** set to `appointments.length`.
+- **`service_address`:** falls back to `address` when not supplied.
 - **`utm_source`:** whatever the client sends (see UTM tracking below).
 - **Field length cap:** every string is trimmed and capped at 2000 chars.
+- **Phone:** stripped to digits before sending.
+
+The handler accepts **only** the wizard's shape (a `customer` object). The
+old flat `{name, phone, email, sqft, ...}` payload and its
+`assets/js/lead-form.js` client were removed on 2026-08-28 — the CRM
+rejects that shape now, so keeping it would have been a trap.
 
 ### Server-side validation (returns `400 {ok:false,error}`)
 
-- `name` — required, non-empty.
-- `phone` — required; stripped to digits, must be ≥ 10 digits.
-- `email` — optional; if present must match `/^[^\s@]+@[^\s@]+\.[^\s@]+$/`.
+`api/submit-lead.js` mirrors every CRM rule so bad data is rejected before
+it reaches the upstream:
 
-The client (`assets/js/lead-form.js`) enforces the **same three rules**
-before it POSTs, so a well-behaved browser never triggers the server 400 —
-it shows inline feedback instead. The server checks are the backstop for
-direct/malformed requests. Keep the two regexes in sync if either changes.
+- `customer` must be an object (rejects the old flat payload shape).
+- `first_name`, `last_name`, `company_name`, `position` — required,
+  non-blank.
+- `phone` — required; stripped to digits, must be ≥ 10 digits.
+- `email` — **required**, must match `/^[^\s@]+@[^\s@]+\.[^\s@]+$/`.
+- `email2` — optional; validated only if present.
+- `industry` — required, must be a positive integer.
+- `questions[]` — each entry needs a `question_id` and a non-empty
+  `answer_id` (string, or array for type `C`). Max 20 entries.
+- `appointments[]` — ≥ 1 and ≤ 5 entries; each date `YYYY-MM-DD`, a real
+  date, a weekday, and ≥ today+2 (compared in **UTC** so it doesn't drift
+  with the serverless region); each `timeid` an integer 1–39.
+
+The wizard enforces the same rules per step, so a well-behaved browser
+never triggers a server 400 — it shows inline feedback instead. The server
+checks are the backstop for direct/malformed requests. **Keep the two in
+sync if either changes.**
 
 ### Response codes
 
 | Code | Meaning |
 |---|---|
-| `200 {ok:true}` | Lead accepted by the CRM |
+| `200 {ok:true}` | Lead accepted by the CRM (upstream `ResponseCode` 200 or **201**) |
 | `400 {ok:false,error}` | Client validation failed (see rules above) |
 | `405 {ok:false,error}` | Non-POST method |
 | `500 {ok:false,error:"Server not configured"}` | `CRM_API_TOKEN` missing |
 | `502 {ok:false,error:"Lead service unavailable"}` | CRM upstream rejected the lead or was unreachable — details in the function's `console.error` log |
 
+A `502` in production almost always means the payload violated a CRM rule.
+The `console.error` line carries the upstream `ResponseCode`/`ResponseMsg`
+— `404 "Incomplete data. All main and customer fields are required."` is
+the CRM's catch-all for any missing/blank required field.
+
 ## UTM tracking
 
-`assets/js/lead-form.js` captures `utm_source/medium/campaign/term/content`
+`assets/js/quote-wizard.js` captures `utm_source/medium/campaign/term/content`
 from the URL on page load, persists them in `sessionStorage`, and sends
 `utm_source` (or referrer hostname, or `"direct"`) with every lead. No
 analytics/GTM is installed — this is capture-and-forward only, values land
@@ -210,35 +249,39 @@ in the CRM's `utm_source` field per lead.
 ## Testing
 
 No automated test suite (static content site). Verify changes by:
-1. Opening the page(s) directly / `python3 -m http.server` locally.
-2. For form changes, checking `/api/submit-lead` responses in the Network
-   tab — 400 for validation errors, 200 `{ok:true}` on success, 502 if the
-   CRM upstream is unreachable.
+1. Content-only pages: `python3 -m http.server` is fine.
+2. **Anything touching the wizard needs a live `/api/submit-lead`** —
+   `python3 -m http.server` serves static files only, so the form will fail.
+   Use the local dev server described below.
 3. Internal link integrity — no dedicated tool, re-run a link-crawl check
    before shipping large content changes (see git history around
    2026-08-18 for the approach used).
 
 ### Testing `api/submit-lead.js` locally without Vercel
 
-The handler is a plain `module.exports = async (req, res) => {}`. You can
-call it directly from a Node script with faked `req`/`res` objects — no
-`vercel dev`, no `package.json` needed:
+The handler is a plain `module.exports = async (req, res) => {}`, so it can
+be driven directly — no `vercel dev`, no `package.json`.
 
-1. Create `.env.local` in the repo root with `CRM_API_TOKEN=<token>`
-   (gitignored).
-2. Write a throwaway script that loads that var into `process.env`,
-   `require()`s `api/submit-lead.js`, and invokes it with
-   `{ method: 'POST', body: {...} }` plus a stub `res` that records
-   `status()` / `json()`.
-3. Run the validation cases (missing name, short phone, bad email → 400)
-   with no network, then optionally one **clearly-marked** live lead
-   (e.g. `name: "TEST LEAD please ignore"`, notes flagging it as a test) to
-   confirm the token + endpoint + payload shape all work → expect
-   `200 {ok:true}`.
-4. **Delete any test lead** you create from the CRM afterward.
+**Validation only, no network:** write a throwaway Node script that sets
+`process.env.CRM_API_TOKEN`, `require()`s the handler, and calls it with
+`{ method: 'POST', body: {...} }` plus a stub `res` recording
+`status()`/`json()`. Every invalid case returns before any fetch.
 
-This was done on 2026-08-26 — all validation cases and one live lead
-passed, confirming the production token and CRM contract are correct.
+**Full browser testing:** write a small `http.createServer` script that
+serves the repo's static files *and* routes `POST /api/submit-lead` into
+the handler. Load `.env.local` into `process.env` first. Add a `DRY_RUN`
+flag that monkey-patches `global.fetch` to intercept the CRM call, log the
+payload, and return a fake `{ResponseCode:'201'}` — that exercises the whole
+path (browser → wizard → validation → payload build) **without creating
+real leads**. Only switch to live mode for a final confirmation.
+
+**When sending live test leads:** mark them unmistakably
+(`company_name: "TEST IGNORE"`, a `555` phone, notes saying it's a test, a
+distinctive `utm_source`) and **delete them from the CRM afterward**. The
+CRM does not dedupe — every request creates a lead.
+
+Done 2026-08-28: 31 offline validation cases plus live submissions with 2
+and 3 appointment slots, all passing.
 
 ### Secret hygiene
 

@@ -1,9 +1,28 @@
 // Vercel serverless function — proxies lead submissions to the CRM-QM PushLead API.
 // Keeps the Bearer token server-side only; never exposed to the browser.
+//
+// The only client is assets/js/quote-wizard.js, which posts an already
+// CRM-shaped body: a `customer` object plus questions[]/appointments[]/industry.
+//
+// The CRM enforces (verified against the live endpoint 2026-08-28):
+//   - questions[] and appointments[] must both be NON-EMPTY
+//   - customer.company_name and customer.position must be non-blank
+//   - appointment dates must be >= today+2 and fall Mon-Fri; timeid 1-39
+//   - the quote-count key is `num_of_quotes` (the published PDF's
+//     `number_of_quotes` is rejected)
+//   - a successful push returns ResponseCode 201, not 200
+// service_address and notes are genuinely optional.
 
 const CRM_ENDPOINT = 'https://thequotemasters.com/crm_api/api.php?action=push_lead';
 const MAX_FIELD_LENGTH = 2000;
 const ZIP_DEFAULT = '55343'; // Hopkins, MN
+const ADDRESS_DEFAULT = 'Hopkins, MN';
+const MIN_PHONE_DIGITS = 10;
+const MIN_LEAD_DAYS = 2;
+const MAX_TIME_ID = 39;
+const MAX_APPOINTMENTS = 5;
+const MAX_QUESTIONS = 20;
+const MAX_ANSWERS_PER_QUESTION = 20;
 
 function isNonEmptyString(value) {
   return typeof value === 'string' && value.trim().length > 0;
@@ -15,6 +34,148 @@ function clean(value) {
 
 function isValidEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function digitsOnly(value) {
+  return clean(value).replace(/[^\d]/g, '');
+}
+
+function isPlainObject(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+// CRM rule: appointment date must be >= today + 2 days and fall Mon-Fri.
+// Compared in UTC so the check does not drift with the serverless region.
+function appointmentDateProblem(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return 'Appointment date must be YYYY-MM-DD';
+
+  const parts = value.split('-').map(Number);
+  const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  if (
+    date.getUTCFullYear() !== parts[0] ||
+    date.getUTCMonth() !== parts[1] - 1 ||
+    date.getUTCDate() !== parts[2]
+  ) {
+    return 'Appointment date is not a real date';
+  }
+
+  const day = date.getUTCDay();
+  if (day === 0 || day === 6) return 'Appointment date must be a weekday';
+
+  const now = new Date();
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const earliest = today + MIN_LEAD_DAYS * 86400000;
+  if (date.getTime() < earliest) return 'Appointment date must be at least 2 days from today';
+
+  return '';
+}
+
+function normaliseAppointments(raw) {
+  if (!Array.isArray(raw) || raw.length === 0) return { error: 'At least one appointment is required' };
+  if (raw.length > MAX_APPOINTMENTS) return { error: 'Too many appointments requested' };
+
+  const out = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i];
+    if (!isPlainObject(entry)) return { error: `Appointment ${i + 1} is malformed` };
+
+    const date = clean(entry.date);
+    const problem = appointmentDateProblem(date);
+    if (problem) return { error: `Appointment ${i + 1}: ${problem}` };
+
+    const timeid = digitsOnly(entry.timeid);
+    const timeNum = Number(timeid);
+    if (!timeid || !Number.isInteger(timeNum) || timeNum < 1 || timeNum > MAX_TIME_ID) {
+      return { error: `Appointment ${i + 1}: invalid time slot` };
+    }
+
+    out.push({ date, timeid: String(timeNum) });
+  }
+  return { value: out };
+}
+
+function normaliseQuestions(raw) {
+  if (raw === undefined || raw === null) return { value: [] };
+  if (!Array.isArray(raw)) return { error: 'Questions must be a list' };
+  if (raw.length > MAX_QUESTIONS) return { error: 'Too many questions submitted' };
+
+  const out = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i];
+    if (!isPlainObject(entry)) return { error: `Question ${i + 1} is malformed` };
+
+    const questionId = clean(entry.question_id);
+    if (!questionId) return { error: `Question ${i + 1} is missing an id` };
+
+    // Type C questions send an array of answer ids; type S sends a single id.
+    if (Array.isArray(entry.answer_id)) {
+      const answers = entry.answer_id.map(clean).filter(Boolean);
+      if (answers.length === 0) return { error: `Question ${questionId} has no answer` };
+      if (answers.length > MAX_ANSWERS_PER_QUESTION) {
+        return { error: `Question ${questionId} has too many answers` };
+      }
+      out.push({ question_id: questionId, answer_id: answers });
+    } else {
+      const answer = clean(entry.answer_id);
+      if (!answer) return { error: `Question ${questionId} has no answer` };
+      out.push({ question_id: questionId, answer_id: answer });
+    }
+  }
+  return { value: out };
+}
+
+function buildWizardPayload(body) {
+  const input = body.customer;
+  const firstName = clean(input.first_name);
+  const lastName = clean(input.last_name);
+  const phone = digitsOnly(input.phone);
+  const email = clean(input.email);
+  const email2 = clean(input.email2);
+  const companyName = clean(input.company_name);
+  const position = clean(input.position);
+  const address = clean(input.address) || ADDRESS_DEFAULT;
+
+  if (!firstName) return { error: 'First name is required' };
+  if (!lastName) return { error: 'Last name is required' };
+  if (!companyName) return { error: 'Company name is required' };
+  if (!position) return { error: 'Position is required' };
+  if (phone.length < MIN_PHONE_DIGITS) return { error: 'A valid phone number is required' };
+  if (!email || !isValidEmail(email)) return { error: 'A valid email address is required' };
+  if (email2 && !isValidEmail(email2)) return { error: 'The second email address is invalid' };
+
+  const industry = Number(body.industry);
+  if (!Number.isInteger(industry) || industry < 1) return { error: 'Select a valid industry' };
+
+  const questions = normaliseQuestions(body.questions);
+  if (questions.error) return { error: questions.error };
+
+  const appointments = normaliseAppointments(body.appointments);
+  if (appointments.error) return { error: appointments.error };
+
+  return {
+    value: {
+      zip: ZIP_DEFAULT,
+      customer: {
+        company_name: companyName,
+        first_name: firstName,
+        last_name: lastName,
+        position,
+        phone,
+        email,
+        email2,
+        address,
+        service_address: clean(input.service_address) || address,
+        notes: clean(input.notes),
+      },
+      industry,
+      questions: questions.value,
+      appointments: appointments.value,
+      // Per the CRM dev team the quote count is the number of booked slots.
+      // Key is `num_of_quotes`, not the PDF's `number_of_quotes` — see above.
+      num_of_quotes: String(appointments.value.length),
+      utm_source: clean(body.utmSource),
+    },
+  };
 }
 
 module.exports = async function handler(req, res) {
@@ -40,54 +201,16 @@ module.exports = async function handler(req, res) {
   }
 
   const body = req.body || {};
-
-  const name = clean(body.name);
-  const phone = clean(body.phone).replace(/[^\d]/g, '');
-  const email = clean(body.email);
-
-  if (!isNonEmptyString(name)) {
-    res.status(400).json({ ok: false, error: 'Name is required' });
-    return;
-  }
-  if (phone.length < 10) {
-    res.status(400).json({ ok: false, error: 'A valid phone number is required' });
-    return;
-  }
-  if (email && !isValidEmail(email)) {
-    res.status(400).json({ ok: false, error: 'Email address is invalid' });
+  if (!isPlainObject(body.customer)) {
+    res.status(400).json({ ok: false, error: 'Customer details are required' });
     return;
   }
 
-  const notesParts = [];
-  if (isNonEmptyString(body.sqft)) notesParts.push(`Sq ft: ${clean(body.sqft)}`);
-  if (isNonEmptyString(body.spaceType)) notesParts.push(`Space type: ${clean(body.spaceType)}`);
-  if (isNonEmptyString(body.frequency)) notesParts.push(`Preferred frequency: ${clean(body.frequency)}`);
-  if (isNonEmptyString(body.notes)) notesParts.push(clean(body.notes));
-
-  const nameParts = name.split(/\s+/);
-  const firstName = nameParts[0] || name;
-  const lastName = nameParts.slice(1).join(' ') || '-';
-
-  const payload = {
-    zip: ZIP_DEFAULT,
-    customer: {
-      company_name: '',
-      first_name: firstName,
-      last_name: lastName,
-      position: '',
-      phone: phone,
-      email: email || '',
-      email2: '',
-      address: clean(body.city) || 'Hopkins, MN',
-      service_address: clean(body.city) || 'Hopkins, MN',
-      notes: notesParts.join(' | ').slice(0, MAX_FIELD_LENGTH),
-    },
-    industry: 23,
-    questions: [],
-    appointments: [],
-    number_of_quotes: '1',
-    utm_source: clean(body.utmSource),
-  };
+  const built = buildWizardPayload(body);
+  if (built.error) {
+    res.status(400).json({ ok: false, error: built.error });
+    return;
+  }
 
   try {
     const crmResponse = await fetch(CRM_ENDPOINT, {
@@ -96,7 +219,7 @@ module.exports = async function handler(req, res) {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(built.value),
     });
 
     const text = await crmResponse.text();
@@ -107,7 +230,13 @@ module.exports = async function handler(req, res) {
       parsed = { raw: text };
     }
 
-    if (!crmResponse.ok) {
+    // The CRM signals the real outcome in the body, not the HTTP status: a
+    // successful push returns ResponseCode 201 ("Lead pushed successfully!"),
+    // while validation failures come back as 404 with an HTTP 400. Verified
+    // against the live endpoint 2026-08-28.
+    const crmCode = parsed && parsed.ResponseCode ? String(parsed.ResponseCode) : '';
+    const accepted = crmCode === '200' || crmCode === '201';
+    if (!accepted) {
       console.error('submit-lead: CRM rejected lead', crmResponse.status, parsed);
       res.status(502).json({ ok: false, error: 'Lead service unavailable' });
       return;

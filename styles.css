@@ -513,6 +513,210 @@ li { margin-bottom: 0.35rem; }
   gap: 0.5rem;
 }
 
+/* Quote Wizard */
+.wiz-progress {
+  margin-bottom: 1.25rem;
+}
+.wiz-progress-bar {
+  height: 6px;
+  background: var(--border);
+  display: block;
+}
+.wiz-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+.wiz-progress-label {
+  font-size: 0.75rem;
+  font-weight: bold;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-top: 0.5rem;
+}
+.wiz-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.wiz-legend {
+  font-family: "Arial Black", Arial, sans-serif;
+  font-weight: 900;
+  font-size: 1.1rem;
+  line-height: 1.3;
+  color: var(--primary);
+  padding: 0;
+  margin-bottom: 0.5rem;
+}
+.wiz-hint {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-bottom: 1rem;
+}
+.wiz-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.wiz-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  cursor: pointer;
+  font-size: 0.95rem;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.wiz-option:hover {
+  border-color: var(--accent);
+  background: var(--accent-light);
+}
+.wiz-option.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-light);
+  font-weight: bold;
+}
+.wiz-option-input {
+  margin: 0.2rem 0 0 0;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+.wiz-option:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.wiz-slot {
+  border-left: 4px solid var(--accent);
+  padding-left: 0.9rem;
+  margin-bottom: 1.25rem;
+}
+.wiz-slot-title {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  margin-bottom: 0.5rem;
+}
+.wiz-slot-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+.wiz-review-heading {
+  font-size: 1.1rem;
+  margin-bottom: 1rem;
+}
+.wiz-review-card {
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--accent);
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+.wiz-review-card h4 {
+  font-family: "Arial Black", Arial, sans-serif;
+  font-weight: 900;
+  font-size: 0.9rem;
+  color: var(--primary);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 0.75rem;
+}
+.wiz-review-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 0.4rem 1rem;
+  font-size: 0.9rem;
+  margin: 0;
+}
+.wiz-review-list dt {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.wiz-review-list dd {
+  margin: 0;
+  color: var(--text);
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+.wiz-terms {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 0.85rem;
+  color: var(--text);
+  margin-bottom: 0.75rem;
+  cursor: pointer;
+}
+.wiz-terms input {
+  margin: 0.15rem 0 0 0;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+.wiz-nav {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+.wiz-nav .btn-primary { flex: 1; }
+.btn-back {
+  display: inline-block;
+  padding: 0.7rem 1.2rem;
+  border: 1px solid var(--border);
+  background: var(--white);
+  color: var(--text-muted);
+  font-family: Arial, sans-serif;
+  font-size: 0.85rem;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-radius: 0;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.btn-back:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.wiz-nav button[disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+.wiz-done h2 {
+  font-size: 1.25rem;
+  margin-bottom: 0.75rem;
+}
+.wiz-done p {
+  font-size: 0.95rem;
+  margin-bottom: 0.75rem;
+}
+.wiz-done-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+  font-size: 0.9rem;
+}
+.wiz-done-list li {
+  border-left: 4px solid var(--accent);
+  padding: 0.4rem 0 0.4rem 0.75rem;
+  margin-bottom: 0.4rem;
+  background: var(--bg);
+}
+.form-row input:focus,
+.form-row select:focus,
+.form-row textarea:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  border-color: var(--primary);
+}
+
 /* Responsive */
 @media (max-width: 800px) {
   .hero .container { grid-template-columns: 1fr; }
@@ -527,6 +731,9 @@ li { margin-bottom: 0.35rem; }
   .proof-bar { gap: 1rem; }
   .header-top { flex-direction: column; align-items: flex-start; }
   .header-contact { align-items: flex-start; }
+  .wiz-slot-grid { grid-template-columns: 1fr; }
+  .wiz-review-list { grid-template-columns: 1fr; gap: 0.15rem; }
+  .wiz-review-list dd { margin-bottom: 0.5rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
