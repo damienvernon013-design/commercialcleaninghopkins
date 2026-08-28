@@ -884,8 +884,17 @@
 
   function showSuccess() {
     progressHost.innerHTML = '';
-    navHost.hidden = true;
     stepHost.innerHTML = '';
+
+    // `hidden` alone loses to the stylesheet's `display: flex` on .wiz-nav,
+    // which would leave the frozen "Sending..." button on screen.
+    navHost.hidden = true;
+    navHost.style.display = 'none';
+    // Restore the buttons too, so they can never strand mid-submit if this
+    // element is ever revealed again.
+    nextBtn.disabled = false;
+    backBtn.disabled = false;
+    nextBtn.textContent = 'Confirm and send';
 
     var done = el('div', 'wiz-done');
     done.appendChild(el('h2', null, 'Request received'));
