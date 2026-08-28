@@ -11,6 +11,10 @@
   var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   var MIN_LEAD_DAYS = 2;
   var MAX_SLOTS = 5;
+  // Each slot is a different cleaning company walking the facility, and a
+  // walkthrough runs 20-40 minutes. Keep same-day visits from colliding.
+  // (The CRM does not enforce this — it is our own scheduling guard.)
+  var MIN_SAME_DAY_GAP_MINUTES = 90;
 
   // Answer IDs mirror api/crm-faq-reference.json. Re-fetch get_lead_faq if the
   // CRM questionnaire changes — these are a snapshot, not a live source.
@@ -202,6 +206,16 @@
       if (SCHEDULES[i][0] === timeid) return SCHEDULES[i][1];
     }
     return timeid;
+  }
+
+  // "01:30 pm" -> minutes since midnight. Returns null if unparseable.
+  function slotMinutes(timeid) {
+    var label = slotLabel(timeid);
+    var m = /^(\d{1,2}):(\d{2})\s*(am|pm)$/i.exec(label || '');
+    if (!m) return null;
+    var hour = Number(m[1]) % 12;
+    if (/pm/i.test(m[3])) hour += 12;
+    return hour * 60 + Number(m[2]);
   }
 
   function answerLabel(question, id) {
@@ -503,8 +517,11 @@
       state.slotCount === 1
         ? 'Pick a date and time for your walkthrough'
         : 'Pick ' + state.slotCount + ' walkthrough slots'));
-    fieldset.appendChild(el('p', 'wiz-hint',
-      'Weekdays only, at least 2 days out. Each company you meet gets its own slot.'));
+    fieldset.appendChild(el('p', 'wiz-hint', state.slotCount === 1
+      ? 'Weekdays only, at least 2 days out.'
+      : 'Weekdays only, at least 2 days out. Each company you meet gets its own ' +
+        'slot — leave at least ' + (MIN_SAME_DAY_GAP_MINUTES / 60) +
+        ' hours between visits booked on the same day.'));
 
     var minDate = toISODate(firstBookableDate());
 
@@ -581,12 +598,30 @@
       if (problem) return 'Appointment ' + (i + 1) + ': ' + problem;
       if (!appt.timeid) return 'Pick a time for appointment ' + (i + 1) + '.';
     }
-    // Two companies turning up at the same moment is a scheduling clash.
-    var seen = {};
-    for (var j = 0; j < state.slotCount; j++) {
-      var key = state.appointments[j].date + 'T' + state.appointments[j].timeid;
-      if (seen[key]) return 'Two appointments share the same date and time — pick different slots.';
-      seen[key] = true;
+    // Two companies walking the facility at once is a scheduling clash, and
+    // back-to-back slots overrun. Enforce a gap between same-day visits.
+    for (var a = 0; a < state.slotCount; a++) {
+      for (var b = a + 1; b < state.slotCount; b++) {
+        var first = state.appointments[a];
+        var second = state.appointments[b];
+        if (first.date !== second.date) continue;
+
+        var minsA = slotMinutes(first.timeid);
+        var minsB = slotMinutes(second.timeid);
+        if (minsA === null || minsB === null) continue;
+
+        var gap = Math.abs(minsA - minsB);
+        if (gap === 0) {
+          return 'Appointments ' + (a + 1) + ' and ' + (b + 1) +
+            ' are at the same date and time — pick different slots.';
+        }
+        if (gap < MIN_SAME_DAY_GAP_MINUTES) {
+          return 'Appointments ' + (a + 1) + ' and ' + (b + 1) + ' are only ' +
+            gap + ' minutes apart. Each walkthrough takes 20–40 minutes, so ' +
+            'leave at least ' + (MIN_SAME_DAY_GAP_MINUTES / 60) +
+            ' hours between visits on the same day.';
+        }
+      }
     }
     return '';
   }

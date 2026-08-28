@@ -85,7 +85,8 @@ environment variables (Production + Preview).
 6. QuesID 5 — "how many companies to meet". **This choice sets how many
    appointment slots step 7 renders.**
 7. N date + time pickers. The date input's `min` is the first bookable
-   weekday; picking a weekend or a too-soon date is rejected inline.
+   weekday; picking a weekend, a too-soon date, or two same-day slots less
+   than 90 minutes apart is rejected inline.
 8. Industry dropdown (42 options) + company/first/last/position/address/
    phone/email fields.
 9. Review summary + consent checkbox + Confirm.
@@ -203,6 +204,19 @@ it reaches the upstream:
 - `appointments[]` — ≥ 1 and ≤ 5 entries; each date `YYYY-MM-DD`, a real
   date, a weekday, and ≥ today+2 (compared in **UTC** so it doesn't drift
   with the serverless region); each `timeid` an integer 1–39.
+- **Same-day appointment spacing** — two slots on the same date must be
+  ≥ 90 minutes apart (`MIN_SAME_DAY_GAP_MINUTES`). Each slot is a different
+  cleaning company walking the facility and a walkthrough runs 20–40
+  minutes, so back-to-back bookings collide. **This is our rule, not the
+  CRM's** — the CRM happily accepts adjacent slots. Different dates are
+  unrestricted.
+
+> **Slot ID → time is not linear.** IDs 1–37 are 08:00am on a 15-minute
+> grid, but there is no 05:15pm: ID 38 is 05:30pm and 39 is 05:45pm. Any
+> code converting an ID to a time must special-case 38/39 —
+> `480 + (id-1)*15` is wrong for those two. Both `slotMinutes()`
+> implementations (client and server) handle this and are verified against
+> `api/crm-faq-reference.json`.
 
 The wizard enforces the same rules per step, so a well-behaved browser
 never triggers a server 400 — it shows inline feedback instead. The server

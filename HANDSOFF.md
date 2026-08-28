@@ -73,6 +73,21 @@ that payload shape now — leaving it would have been a trap.
 Plus 31/31 offline validation cases, and live submissions with 2 and 3
 appointment slots both returning `200 {ok:true}`.
 
+### Follow-ups shipped same day
+
+- **Success screen fix** — `showSuccess()` hid the nav with the `hidden`
+  attribute, but `.wiz-nav { display: flex }` overrode it, leaving the
+  submit button frozen on "Sending..." after a *successful* submit. The
+  lead was fine (Vercel logged `200`); the page just looked hung. Fixed
+  with an explicit `display:none` plus a global
+  `[hidden] { display: none !important }`.
+- **Same-day appointment spacing (90 min)** — two walkthroughs booked on
+  the same date must now be ≥ 90 minutes apart, client and server. Each
+  slot is a different company visiting and a walkthrough takes 20–40
+  minutes. **Our rule, not the CRM's** — the CRM accepts adjacent slots.
+  Watch out: slot IDs are *not* a linear time grid (no 05:15pm; ID 38 is
+  05:30pm), so `480 + (id-1)*15` is wrong for IDs 38/39.
+
 ### Action items from this session
 
 - [ ] **Delete ~12 test leads from the CRM.** Marked

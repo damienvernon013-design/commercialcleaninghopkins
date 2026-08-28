@@ -21,6 +21,7 @@ const MIN_PHONE_DIGITS = 10;
 const MIN_LEAD_DAYS = 2;
 const MAX_TIME_ID = 39;
 const MAX_APPOINTMENTS = 5;
+const MIN_SAME_DAY_GAP_MINUTES = 90;
 const MAX_QUESTIONS = 20;
 const MAX_ANSWERS_PER_QUESTION = 20;
 
@@ -70,6 +71,16 @@ function appointmentDateProblem(value) {
   return '';
 }
 
+// Minutes since midnight for each SCHEDULES id, from api/crm-faq-reference.json.
+// Ids 1-37 run 08:00am on a 15-minute grid, but 38 and 39 are 05:30pm and
+// 05:45pm — there is no 05:15pm — so this cannot be computed from the id.
+function slotMinutes(timeid) {
+  const n = Number(timeid);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_TIME_ID) return null;
+  if (n <= 37) return 480 + (n - 1) * 15; // 08:00am .. 05:00pm
+  return n === 38 ? 17 * 60 + 30 : 17 * 60 + 45;
+}
+
 function normaliseAppointments(raw) {
   if (!Array.isArray(raw) || raw.length === 0) return { error: 'At least one appointment is required' };
   if (raw.length > MAX_APPOINTMENTS) return { error: 'Too many appointments requested' };
@@ -91,6 +102,28 @@ function normaliseAppointments(raw) {
 
     out.push({ date, timeid: String(timeNum) });
   }
+
+  // Mirror the wizard's same-day spacing guard so a direct POST cannot book
+  // two walkthroughs on top of each other. Not a CRM rule — ours.
+  for (let a = 0; a < out.length; a += 1) {
+    for (let b = a + 1; b < out.length; b += 1) {
+      if (out[a].date !== out[b].date) continue;
+      const minsA = slotMinutes(out[a].timeid);
+      const minsB = slotMinutes(out[b].timeid);
+      if (minsA === null || minsB === null) continue;
+      const gap = Math.abs(minsA - minsB);
+      if (gap === 0) {
+        return { error: `Appointments ${a + 1} and ${b + 1} are at the same date and time` };
+      }
+      if (gap < MIN_SAME_DAY_GAP_MINUTES) {
+        return {
+          error: `Appointments ${a + 1} and ${b + 1} are only ${gap} minutes apart; ` +
+            `leave at least ${MIN_SAME_DAY_GAP_MINUTES / 60} hours between same-day visits`,
+        };
+      }
+    }
+  }
+
   return { value: out };
 }
 
